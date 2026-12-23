@@ -1,0 +1,4 @@
+interface:
+  display_name: "zm-solo-ad（一个人的广告公司）"
+  short_description: "没有广告团队，也能给自己的产品拍广告。发一两张商品照片，从找卖点、想创意到制作成片，全交给 AI"
+  default_prompt: "我想用 $zm-solo-ad 给一件东西做广告。先告诉我怎么开始、我可以怎样参与。"
