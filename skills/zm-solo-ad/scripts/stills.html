@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>试镜 · 第一眼</title>
+<style>
+:root{color-scheme:dark;--bg:#111315;--fg:#f5f3ed;--dim:#b2b5b8;--line:#3d4144;--accent:#ffda84}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"PingFang SC",sans-serif}
+[hidden]{display:none!important}button,textarea{font:inherit;color:inherit}button{display:inline-flex;align-items:center;justify-content:center;background:transparent;cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:8px 14px;min-height:42px}
+button:hover,button:focus-visible{border-color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button[aria-pressed=true],.go{color:#151515;border-color:var(--accent);background:var(--accent);font-weight:650}
+main{margin:auto;width:min(1420px,94%);padding-bottom:42px}header,.nav,.actions,.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header{padding:17px 0;border-bottom:1px solid var(--line);justify-content:space-between}.eye,.id{font:600 14px ui-monospace,monospace;letter-spacing:.035em}.eye{color:var(--accent)}
+h1{font-size:clamp(23px,3vw,36px);line-height:1.25;margin:24px 0 6px;letter-spacing:-.02em}p{color:var(--dim);margin:4px 0 15px}header button{min-height:36px;font-size:13px}
+#grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:clamp(8px,1.1vw,20px);margin:18px auto;max-width:var(--max)}
+.frame{min-width:0}.frame img{display:block;width:100%;background:#212528;object-fit:contain;max-height:min(61vh,710px);border-radius:5px;aspect-ratio:var(--ar);cursor:zoom-in}
+.pick{width:100%;margin-top:8px;justify-content:space-between;padding-inline:12px}.pick small{font-size:13px}#tools{margin-top:20px;border-top:1px solid var(--line);padding-top:18px;display:flex;gap:18px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+#tools p{font-size:13px;margin:5px 0 0}.row{gap:7px}.row button{min-width:42px}.row span{color:var(--dim);font-size:13px}.nav{justify-content:space-between;margin-top:18px}
+#zoom{padding:0;border:0;background:#191c20;color:var(--fg);max-width:96vw;max-height:96vh;overflow:auto}#zoom::backdrop{background:#080b0de6}#zoom img{display:block;margin:0 auto;max-height:76vh;max-width:94vw;object-fit:contain;cursor:zoom-in}#zoom img.raw{max-height:none;max-width:none;cursor:zoom-out}
+#zoom .nav{position:sticky;top:0;left:0;z-index:1;margin:0;background:#191c20;padding:9px;gap:4px;max-width:94vw}.nav button{font-size:14px}
+#summary{font-size:15px;padding-top:18px;color:var(--accent)}.foot{margin-top:26px;font-size:13px;color:var(--dim)}
+@media(max-width:820px){#grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:var(--small)}main{width:93%}#tools{gap:12px}.actions{width:100%}.actions button{flex:1}.nav{gap:6px}.nav button{padding:8px 9px}.row{gap:5px}.row button{padding:7px 11px;min-width:34px}h1{margin-top:18px}.pick{min-height:38px;padding:4px 9px}.pick small{font-size:12px}p{font-size:14px}}
+</style></head>
+<body>
+<main>
+<header><span class="eye" id="phase">01　/　第一眼</span><button type="button" id="reverse">反向排列</button></header>
+<h1 id="question">第一眼，像什么？</h1>
+<p id="hint">先看缩图。记住最先注意到的地方。版本仅用字母区分。</p>
+<div class="nav" id="nav" hidden><div class="row" id="steps"></div><span id="where" class="id"></span></div>
+<section id="grid" aria-label="试镜样帧"></section>
+<div id="tools">
+<div><button type="button" id="tie">分不出差别</button> <button type="button" id="none">都不留</button><p>可以直接看下一步。点图放大，按 Esc 返回。</p></div>
+<div class="actions"><button id="back" hidden>看第一眼</button><button id="next" class="go">看其他景别 →</button></div>
+</div>
+<div id="summary" role="status"></div><div class="foot">仅本地查看　/　选择留在此页，刷新即清除。</div></main>
+<dialog id="zoom" aria-label="放大当前样张"><div class="nav"><span class="id" id="large"></span><button id="prev">上一版</button><button id="after">下一版</button><button id="close">关闭</button></div><img id="still" alt=""></dialog>
+<script type="application/json" id="setup">{}</script>
+<script>
+'use strict';
+const $=s=>document.getElementById(s), data=JSON.parse($('setup').textContent);
+if(!data.labels){$('question').textContent='用 studio.py stills 生成本机试镜页';$('hint').hidden=$('tools').hidden=$('reverse').hidden=true}
+else{
+let labels=[...data.labels],stage=0,moment=0,choice=[null,null],active=null;
+const board=$('grid'),zoom=$('zoom');
+document.title='试镜 · 第一眼';
+const img=(tag)=>stage?'02/'+tag+'/'+String(moment+1).padStart(2,'0')+'.png':'01/'+tag+'.png';
+function reflect(){
+ for(const b of document.querySelectorAll('[data-pick]')){
+ const on=b.dataset.pick===choice[stage];b.setAttribute('aria-pressed',String(on));if(b.className==='pick')b.lastChild.textContent=on?'已选择':'留这一版'}
+ $('summary').textContent=stage&&choice[1]?'第一眼　'+(choice[0]||'未选')+'　 / 　复看　'+choice[1]:'';
+}
+function choose(x){choice[stage]=choice[stage]===x?null:x;reflect()}
+function big(k){
+ active=k;const t=labels[k];$('still').className='';$('still').src=img(t);$('still').alt='版本 '+t;$('large').textContent=t+' / '+(stage?String(moment+1).padStart(2,'0'):'初看');if(!zoom.open)zoom.showModal();
+ zoom.scrollTo(0,0);
+}
+function draw(){
+ const cols=labels.length===6?3:labels.length,limit=stage?520:data.size[0];
+ board.style.setProperty('--cols',String(cols));board.style.setProperty('--ar',data.size.join('/'));board.style.setProperty('--max',(cols*limit+(cols-1)*13)+'px');board.style.setProperty('--small',(limit*2+9)+'px');
+ $('nav').hidden=$('back').hidden=!stage;
+ $('phase').textContent=stage?'02　/　复看':'01　/　第一眼';
+ $('question').textContent=stage?'看过细节，还会留同一版吗？':'第一眼，像什么？';
+ $('hint').textContent=stage?'同一字母代表同一版。按给定顺序换画面，点图可看原尺寸。':'先看缩图。记住最先注意到的地方。版本仅用字母区分。';
+ $('next').textContent=stage?(moment<data.frames-1?'下一张 →':'回到第一张'):'看原尺寸和其他景别 →';
+ if(data.frames===1)$('next').textContent='看原尺寸 →';
+ $('next').hidden=!!stage&&data.frames===1;
+ $('where').textContent=String(moment+1).padStart(2,'0')+' / '+String(data.frames).padStart(2,'0');
+ $('steps').replaceChildren();
+ if(stage)for(let j=0;j<data.frames;j++){
+ let b=document.createElement('button');b.textContent=String(j+1).padStart(2,'0');b.setAttribute('aria-pressed',String(j===moment));b.onclick=()=>{moment=j;draw();$('steps').children[j].focus()};$('steps').append(b)}
+ board.replaceChildren();
+ labels.forEach((tag,i)=>{
+ const col=document.createElement('div'),p=document.createElement('img'),b=document.createElement('button'),id=document.createElement('b');
+ col.className='frame';p.src=img(tag);p.alt='样片 '+tag;p.tabIndex=0;p.setAttribute('role','button');p.onclick=()=>big(i);p.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();big(i)}};
+ id.textContent=tag;id.className='id';b.className='pick';b.dataset.pick=tag;b.append(id,document.createElement('small'));b.onclick=()=>choose(tag);col.append(p,b);board.append(col)
+ });
+ reflect();
+}
+for(let t of ['none','tie']){$(t).dataset.pick=$(t).textContent;$(t).onclick=()=>choose($(t).textContent)}
+$('reverse').onclick=()=>{labels.reverse();draw()};
+$('next').onclick=()=>{moment=stage?(moment+1)%data.frames:0;stage=1;draw();$('phase').scrollIntoView({block:'start'})};
+$('back').onclick=()=>{stage=0;moment=0;draw();$('phase').scrollIntoView({block:'start'})};
+$('close').onclick=()=>zoom.close();$('still').onclick=()=>$('still').classList.toggle('raw');
+$('prev').onclick=()=>big((active+labels.length-1)%labels.length);$('after').onclick=()=>big((active+1)%labels.length);
+document.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;if(zoom.open){(e.key==='ArrowLeft'?$('prev'):$('after')).click()}else if(stage){moment=(moment+(e.key==='ArrowLeft'?-1:1)+data.frames)%data.frames;draw()}});
+draw();
+}
+</script></body></html>
