@@ -1,0 +1,12 @@
+{
+  "name": "zm-ad",
+  "version": "1.1.0",
+  "description": "没有广告团队，也能给自己的产品拍广告。发一两张商品照片，从找卖点、想创意到制作成片，全交给 AI",
+  "author": {
+    "name": "逐梦"
+  },
+  "homepage": "https://github.com/zmskill/zm-solo-ad",
+  "repository": "https://github.com/zmskill/zm-solo-ad",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "icon": "./.claude-plugin/icon.svg"
+}

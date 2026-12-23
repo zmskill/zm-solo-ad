@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">一个人的广告公司</title>
+  <rect x="2" y="2" width="124" height="124" rx="30" fill="#103D37"/>
+  <path d="M22 38 98 18a5 5 0 0 1 6 3.54l2.8 10.6-82 21.95z" fill="#FFEBC2"/>
+  <path d="m39 33.55 11 14.1 13.7-3.65-11-14.05zm32-8.45 11.1 14 13.4-3.6-11-14z" fill="#103D37"/>
+  <path d="M26 56h78v37a12 12 0 0 1-12 12H38a12 12 0 0 1-12-12z" fill="#FFBF59"/>
+  <path d="m50 72 14-9h8v35H61V76l-7 4z" fill="#103D37"/>
+  <circle cx="89" cy="69" r="4" fill="#103D37"/>
+</svg>

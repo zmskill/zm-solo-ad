@@ -1,0 +1,17 @@
+{
+  "name": "zm-solo-ad",
+  "owner": {
+    "name": "逐梦"
+  },
+  "metadata": {
+    "description": "没有广告团队，也能给自己的产品拍广告。发一两张商品照片，从找卖点、想创意到制作成片，全交给 AI",
+    "version": "1.1.0"
+  },
+  "plugins": [
+    {
+      "name": "zm-ad",
+      "source": "./",
+      "description": "没有广告团队，也能给自己的产品拍广告。发一两张商品照片，从找卖点、想创意到制作成片，全交给 AI"
+    }
+  ]
+}
