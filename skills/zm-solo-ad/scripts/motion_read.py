@@ -73,9 +73,20 @@ def main():
     p.add_argument('--at',type=int,nargs=3,metavar=('BEFORE','TURN','AFTER'))
     a=p.parse_args();f=a.film.expanduser().resolve(strict=True)
     v=json.loads(check_output(['ffprobe','-v','error','-protocol_whitelist','file,pipe','-select_streams','V:0',
-       '-count_frames','-show_entries','stream=avg_frame_rate,nb_read_frames','-of','json',str(f)]))['streams'][0]
+       '-count_frames','-show_entries','stream=avg_frame_rate,nb_read_frames,width,height','-of','json',str(f)]))['streams'][0]
     n=int(v['nb_read_frames']);fps=float(Fraction(v['avg_frame_rate']))
     if a.at and sorted(set(a.at))!=a.at:raise ValueError('帧号从小到大')
-    print(json.dumps(scan(f,fps,n,a.at or ()),ensure_ascii=False,indent=2))
+    result=scan(f,fps,n,a.at or ())
+    # Short ad diagnostics. Use the same primary stream as the probe; very
+    # long videos retain the original sparse-only inspection.
+    if fps>0 and n<=fps*60:
+        from check_ad import visual
+        stats=visual(f,dict(width=int(v['width']),height=int(v['height']),fps=fps),'0:V:0')
+        if stats['decoded_frames']==n:
+            result['follow_frames_inclusive']=stats['follow_frames_inclusive']
+            if result['follow_frames_inclusive']:
+                result['follow_note']='按帧号从 0 起连看，沿主物追快慢与受力。明暗和运镜也会入选，不表示有错。'
+    if 'details' in result:result['details']=result.pop('details')
+    print(json.dumps(result,ensure_ascii=False,indent=2))
 if __name__=='__main__':
     main()

@@ -125,6 +125,9 @@ def authorize(row):
     else:
         need(not row.get('frames'),'静帧号仅用于 frames')
     if scope=='pilot' and wants_sample:
+        # Mentioning the purpose of a sample or the stop AFTER it is not permission for a whole film.
+        text=re.sub(r'(?<=[做拍])可(?:用来)?判断创意(?:的)?(?=[^。！]{0,6}(?:小样|样片|试片))','',text)
+        text=re.sub(r'((?:小样|样片|试片)(?:经trial|做完|完成|做好|放完)?后)(?:就)?停下',r'\1',text)
         text=re.sub(r'(?:先|暂时)?(?:别做|不做|不要做|不用做)(?:整片|整条|全片|成片|完整视频)','',text)
         text=re.sub(r'(?:整片|整条|全片|成片|完整视频)(?:先|暂时)?(?:别做|不做|不要做|不用做)','',text)
     need(not re.search(r'换(?:一?[个种]|个?点子|个?创意|方案|思路|拍法)|先别|暂缓|暂不|不做了|不同意|不接受|等我说|再想想|停[一下]|^不行|^不要$|^不用$|^no$|^stop$|只[给看要].{0,5}(点子|文字)',text),
@@ -356,13 +359,15 @@ def pair_check(root, trial):
 def rejection(root,pilot,view=None):
     """Retain negative findings for this file even if its working copy is later re-filled."""
     p=inside(root,'work/first-look/declined/'+pilot+'.json')
-    if view and view.get('result')=='revise' and not p.exists():
+    if view and view.get('result') in ('repair','revise') and not p.exists():
         write(p,dict(pilot=pilot,view=view))
     need(not p.exists(),'这份小样已有退回意见。保留原反馈，先实际修改，不能重签同一文件。')
 
 
 def capture(root):
     from take import local
+    import story
+    need(not story.active(root),'用 produce.py observe 记录原话。导演退回用 check，新增意见用 flag')
     target=local(root, read(inside(root,'source/take.json'))['pilot'])
     pilot=digest(target)
     f=local(root,'work/first-look/'+pilot+'.json')
@@ -408,6 +413,11 @@ def dependencies(root,record,spec):
 def new_view(root, where, core):
     """One first look per exact pilot. Rechecking a rejected cut cannot erase that response."""
     path=inside(root,'work/first-look/'+core['pilot']+'.json')
+    import story
+    if story.active(root):
+        if not path.exists():write(path,story.form())
+        print('只给评审匿名声画，按 references/run.md 原样留反应',path)
+        return
     if not path.exists():
         doc=spec(root)
         form=dict(who='',first='',urge='',evidence='',frame=None,result='pending',problem='')
@@ -490,18 +500,22 @@ def contribution(root,core,doc,view,rows):
         words(view,'local_difference','evidence')
 
 
-def pilot_review(root,core,cfg):
+def pilot_review(root,core,cfg,commit=False):
+    import story
     from take import local
     doc,last=check(root,full=True)
     path=local(root,'work/first-look/'+core['pilot']+'.json')
-    view=read(path)
+    if story.active(root):
+        view, note, log, signed = story.ruling(root,core,deciding=commit)
+    else:
+        view=read(path)
     rejection(root,core['pilot'])
     need(view.get('result')=='keep', '小样未通过，换一段真实修过的试片再审')
     need(view.get('who') in ('independent','user','self'), '说明小样由谁实际看过')
     need(type(view.get('frame')) is int and core['at'][0]<=view['frame']<=core['at'][-1],
          '观众感受到产品作用的帧须在试拍主动作内')
-    words(view,'first','urge','evidence','problem')
-    if view['who']=='self' and review_needed(doc):
+    if not story.active(root):words(view,'first','urge','evidence','problem')
+    if view['who']=='self' and review_needed(doc) and not story.active(root):
         need(doc['intent']=='preview', '高风险只有自审，找获准的独立首看或交本人看小样。自审无法给正式成片放行')
         words(view,'unavailable','problem')
     if doc['media']:
@@ -515,6 +529,8 @@ def pilot_review(root,core,cfg):
         contribution(root,core,doc,view,pair_check(root,verified))
     info=dict(look=digest(path),observer=view['who'],decision=key(last),method=doc['method'],intent=doc['intent'])
     if doc['compare']:info['other']=compare(root,view.get('other'),core,cfg)
+    if story.active(root):
+        info.update(story.commit(root,note,log,signed,view,commit))
     return info
 
 
@@ -525,7 +541,7 @@ def final_note(root,take,x):
     if review_needed(doc):
         words(x,'contribution','countercheck')
         need(x.get('kept') is True, '未在成片中兑现小样承诺，先修改再交付')
-        need(tested['observer']!='self' or doc['intent']=='preview','缺少小样首看')
+        need(tested['observer']!='self' or tested.get('basis') or doc['intent']=='preview','缺少小样首看')
     if doc['intent']!='original':
         words(x,'limitation','evidence')
     return dict(method=doc['method'],intent=doc['intent'],decision=key(decision),

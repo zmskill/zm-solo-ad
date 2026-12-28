@@ -69,15 +69,48 @@ def clip_edges(previous,current,width,i):
              round(100*(j//width+.5)/(n//width),1)]))
     return found
 
-def visual(src,cfg):
+def change_box(delta,width):
+    # Bounds of contrast that moved OR changed. Not an object track.
+    active=[i for i,x in enumerate(delta) if x>=42]
+    if len(active)<7:active=[i for i,x in enumerate(delta) if x>=21]
+    if not 7<=len(active)<=len(delta)/3:return None
+    trim=len(active)//50
+    cols=sorted(i%width for i in active)
+    return (cols[trim],active[trim]//width,cols[-1-trim],active[-1-trim]//width)
+
+def follow_windows(boxes,fps):
+    # One low-cost pass over the existing 45-pixel short edge. Rank sustained
+    # movement across several pairs; ignore single-step cuts and full flashes.
+    # boxes[i] describes frames i and i+1. Result endpoints are inclusive.
+    size=max(5,min(10,round(fps*.2)))
+    picks=[];out=[]
+    for i in range(len(boxes)-size+1):
+        win=boxes[i:i+size]
+        if None in win:continue
+        if any(max(a[j],b[j])>min(a[j+2],b[j+2])+1
+               for a,b in zip(win,win[1:]) for j in (0,1)):continue
+        for xs in zip(*win):
+            span=abs(xs[0]-xs[-1])
+            if span<10:continue
+            steps=[abs(b-a) for a,b in zip(xs,xs[1:])]
+            if sum(steps)>span+2 or max(steps)>.55*span or sum(v>0 for v in steps)<3:continue
+            picks.append((span-max(steps),i))
+    for _,i in sorted(picks,reverse=True):
+        a,b=max(0,i-2),i+size
+        if all(max(a,l)-min(b,r)>=max(size,round(.28*fps)) for l,r in out):
+            out.append([a,b])
+            if len(out)==3:break
+    return sorted(out)
+
+def visual(src,cfg,stream="0:v:0"):
     width,height=(45,80) if cfg['height']>=cfg['width'] else (80,45)
     count=width*height
     proc=subprocess.Popen(['ffmpeg','-v','error','-xerror','-nostdin','-protocol_whitelist','file,pipe','-i',src,
-          '-map','0:v:0','-vf',f'scale={width}:{height}:flags=area,format=gray','-fps_mode','passthrough',
+          '-map',stream,'-vf',f'scale={width}:{height}:flags=area,format=gray','-fps_mode','passthrough',
           '-f','rawvideo','-'],stdout=subprocess.PIPE)
     i=0
     low=[];high=[];still=[];cuts=[];isolated=[];edges=[]
-    prev=None;two_back=None;prior_jump=0
+    prev=None;two_back=None;prior_jump=0;boxes=[]
     start=None
     while True:
         buf=proc.stdout.read(count)
@@ -87,7 +120,9 @@ def visual(src,cfg):
         if luma<4:low.append(i)
         if luma>251:high.append(i)
         if prev is not None:
-            change=sum(abs(a-b) for a,b in zip(prev,buf))/count
+            delta=[abs(a-b) for a,b in zip(prev,buf)]
+            change=sum(delta)/count
+            boxes.append(change_box(delta,width))
             # A sampled contact sheet missed a single frame from the next shot.
             edges.extend(clip_edges(prev,buf,width,i))
             # An A -> B -> A shape merits a look. A deliberate flash can also fit.
@@ -109,7 +144,25 @@ def visual(src,cfg):
     proc.stdout.close()
     need(not proc.wait(),'视频流解码有误')
     if start is not None and i-start>=max(3,cfg['fps']*.25):still.append([start,i-1])
-    return {'decoded_frames':i,'dark':low,'bright':high,'low_motion_inclusive':still,'strong_changes':cuts,'isolated_changes':isolated,'local_clipping':edges}
+    return {'decoded_frames':i,'dark':low,'bright':high,'low_motion_inclusive':still,'strong_changes':cuts,'isolated_changes':isolated,'local_clipping':edges,
+            'follow_frames_inclusive':follow_windows(boxes,cfg['fps'])}
+
+def pace_hint(stats,fps,first=0):
+    # Find the actual intervals in this cut. A held pose may be essential.
+    spans=stats['low_motion_inclusive']
+    flashes=[v['frame'] for v in stats['isolated_changes']]
+    hints=[]
+    if spans:
+        runs=sorted(sorted(spans,key=lambda p:p[0]-p[1])[:5])
+        times='、'.join(f'{(a+first)/fps:.2f}–{(b+first+1)/fps:.2f}' for a,b in runs)
+        hints.append('工程时间 '+times+' 秒变化很小。连前后声音一起看，停下时还有什么可等？定版和有意的停顿可保留。')
+    if flashes:
+        hints.append('工程帧 '+str([f+first for f in flashes[:8]])+' 前后出现瞬变，分辨有意闪切或误入单帧。')
+    travel=stats.get('follow_frames_inclusive',[])
+    if travel:
+        points='、'.join(f'{a+first}–{b+first}' for a,b in travel)
+        hints.append('连看第 '+points+' 帧，跟主物走一遍，快慢与受力或表演相符吗？只是缩图的变化位置，运镜和光线也会入选。')
+    return ' '.join(hints)
 
 def contact(src,root,cfg):
     shots=cfg['shots']
@@ -123,13 +176,16 @@ def contact(src,root,cfg):
           '-vf',vf,'-fps_mode','vfr','-frames:v',1,'-q:v',2,'-update',1,root/'proof.jpg'])
     return indices
 
-def cue_images(src,root,cfg,extra=()):
+def cue_images(src,root,cfg,extra=(),follow=()):
     # Inspect the frames that prove a product action, independently of sound.
     # A silent product test exposed that mid-shot contact sheets can miss both drops.
     total=cfg['frames'];radius=max(2,round(cfg['fps']*.10))
     targets=sorted({e['frame'] for e in cfg.get('cues',[])}.union(extra))
     track={str(t):[k for k in (t-radius,t-1,t,t+1,t+radius) if 0<=k<total] for t in targets}
-    if not targets:return {}
+    for a,b in follow:
+        t=str((a+b)//2)
+        track[t]=sorted(set(track.get(t,())).union(range(a,b+1)))
+    if not track:return {}
     gather=sorted({a for ks in track.values() for a in ks})
     folder=root/'motion';folder.mkdir()
     with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -231,7 +287,8 @@ def audit(a,cfg):
     edges=sorted(set(x['frame'] for x in vstats['local_clipping']))
     if edges:
         notes.append('第 '+str(edges[:12])+' 帧附近局部突然变黑、变白或恢复。核对有意遮挡、闪光、材质与渲染分段。')
-    if vstats['low_motion_inclusive']:notes.append('低运动区间 '+str(vstats['low_motion_inclusive'][:10])+'，核实留白或定版。')
+    pace=pace_hint(vstats,fps)
+    if pace:notes.append(pace)
     if vstats['dark'] or vstats['bright']:notes.append('有近黑或近白画面，核对曝光或黑场。')
     l={};levels=[]
     if au:
@@ -263,7 +320,7 @@ def audit(a,cfg):
         td=Path(tmp)
         if vstats['decoded_frames']==n:
             result['proof_frames']=contact(src,td,cfg)
-            result['event_frames']=cue_images(src,td,cfg,flags[:12]+edges[:12])
+            result['event_frames']=cue_images(src,td,cfg,flags[:12]+edges[:12],vstats.get('follow_frames_inclusive',()))
         result['plan_sha256']=digest(inside(a.root,'plan.json'))
         if getattr(a,'master',None):result['master_sha256']=digest(inside(a.root,a.master))
         (td/'timeline.txt').write_text(timing_sheet(result),encoding='utf8')
@@ -286,6 +343,9 @@ def page(res,url):
     evidence=res.get('event_frames',{})
     cues=''.join('<button class="event" data-k="'+str(q['frame'])+'">'+esc(f"{q['frame']} · {q['event']}")+'</button>' for q in c.get('cues',[]))
     if evidence:
+        spans=m['video'].get('follow_frames_inclusive',[])
+        if spans:
+            cues+='<h3>沿主体看快慢</h3>'+''.join(f'<button class="event" data-k="{(a+b)//2}">连看 {a}–{b} 帧</button>' for a,b in spans)
         suspect=[q['frame'] for q in m['video'].get('isolated_changes',[]) if str(q['frame']) in evidence]
         if suspect:
             cues+='<h3>有意闪光，还是接错了一帧？</h3>'+''.join(f'<button class="event isolated" data-k="{j}">回看第 {j} 帧</button>' for j in suspect[:12])

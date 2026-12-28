@@ -14,10 +14,17 @@ from studio import call,digest,inside,need,plan,playback_info,read,write
 FORM='source/take.json'
 VERSION='ad-2'
 import director
+import story
 def blank():
     return dict(scope=dict(given='',claim='',origin='',proof=''),stop_if='',stress=None,
                 want='',risk='',distinction='',beats=['','',''],rival='',similar=[None]*5,
                 borrowed='',why_this='',basis='',route='',reason='',at=[],source='',pilot='',first=None)
+
+def selection_form():
+    d=blank()
+    for old in ('want','stop_if','distinction','rival'):
+        del d[old]
+    return dict(selection=story.PLAN, **d)
 
 def enabled(root):
     if inside(root,FORM).exists() or inside(root,director.FILE).exists():return True
@@ -69,7 +76,12 @@ def echoes(beats):
 
 def idea(d):
     need(type(d)==dict,'要填写导演记录')
-    words(d,'want','risk','distinction','rival','reason')
+    single = d.get('selection')==story.PLAN
+    if single:
+        need(not set(d).intersection(('want','stop_if','rival','distinction')), '目标、对照与退回条件只在选案中写，不复填')
+        words(d,'risk','reason')
+    else:
+        words(d,'want','risk','distinction','rival','reason')
     sc=d.get('scope')
     need(type(sc)==dict,'先对照委托核实广告中真正让人心动的产品特性 scope')
     need(type(sc.get('given'))==str and sc['given'].strip(),'given 只记本次委托中已知的商品')
@@ -77,7 +89,7 @@ def idea(d):
          '主卖点依赖未给定的配方、结构、效果或性能时改案。核实 origin 及其 proof')
     words(sc,'claim','proof')
     need(sc['proof'].strip()!=sc['given'].strip(),'要说明这项特性的具体依据')
-    words(d,'stop_if','risk','distinction')
+    if not single:words(d,'stop_if','risk','distinction')
     b=d.get('beats')
     need(type(b)==list and len(b)==3 and all(type(t)==str and len(t.strip())>=2 for t in b)
          and len(set(x.strip() for x in b))==3,'beats 写下三个不同的事实，去掉品名仍能区分起因、商品作用、结果')
@@ -87,9 +99,9 @@ def idea(d):
     suspects=echoes(b)
     if suspects and max(a)<2 and not d.get('borrowed'):
         need(d.get('different'),'可能和对照表 '+str(suspects)+' 的因果次序相近。重看后填写 borrowed 和 why_this。误报可用 different 明确区别')
-        words(d,'different','rival','distinction')
+        words(d,'different','risk') if single else words(d,'different','rival','distinction')
     if max(a)>=2 or d.get('borrowed'):
-        words(d,'borrowed','why_this','distinction','rival')
+        words(d,'borrowed','why_this','risk') if single else words(d,'borrowed','why_this','distinction','rival')
         need(d.get('why_this') not in b,'相似结构需要本品证据和取舍，不能重述剧情')
     r=d.get('route');k=d.get('basis')
     need(k in ('physical','optical','graphic','sound','requested-stills'),
@@ -168,10 +180,13 @@ def trial(root,d,cfg):
         need(exposure['decoded_frames']==meta['n'],'小样明暗检查解码帧数不符')
         light={k:exposure[k] for k in ('dark','bright','local_clipping')}
         for edge in light['local_clipping']:edge['project_frame']=edge['frame']+check['first']
-        write(where,dict(inputs=key,analysis=view,light=light,pairs=director.sheet(root,check)))
+        from check_ad import pace_hint
+        write(where,dict(inputs=key,analysis=view,light=light,pairs=director.sheet(root,check),
+                         pace_note=pace_hint(exposure,cfg['fps'],check['first'])))
     result=read(where)
     need(result['inputs']==key,'试片来源变化，请重新核对')
     print(json.dumps({k:v for k,v in result['analysis'].items() if k!='details'},ensure_ascii=False))
+    if result.get('pace_note'):print('定位复看，不评分。',result['pace_note'])
     light=result['light']
     if any(light.values()):print('小样局部突变或极端曝光，请逐帧复核',json.dumps(light,ensure_ascii=False)[:800])
     director.pair_check(root,result)
@@ -206,16 +221,22 @@ def include(root,cfg,spec,signature,record):
     record['take']['light_review']=any(proof['light'].values())
     record['keys']=sorted(set(record['keys'])|set(t)|{stress_frame(d,cfg)})
 
-def notes():
-    return dict(reading='',against='',evidence='',from_state='',to_state='',change='',plane_review='',
+def notes(current=False):
+    x=dict(against='',evidence='',from_state='',to_state='',change='',plane_review='',
                 stress=None,triggered=None,worst_moment='',light_review='')
+    if not current:x['reading']=''
+    return x
 
-def judge(r,d,signal,light=False):
-    need(type(r)==dict and r.get('reading')=='desire','本品吸引力未确认。若只看懂、想要别的或想躲开，先改案')
+def judge(r,d,signal,light=False,selection=None):
+    if d.get('selection')==story.PLAN:
+        need(type(r)==dict and 'reading' not in r, '实帧核查只记可见事实，无需重写购买判断')
+    else:need(type(r)==dict and r.get('reading')=='desire','本品吸引力未确认。若只看懂、想要别的或想躲开，先改案')
     need(type(r.get('stress'))==int and r['stress']==d.get('stress'),'复查预设的最不利帧，不能改挑漂亮瞬间')
     need(r.get('triggered') is False,'淘汰信号出现或仍不确定。回到创意或试拍，技术合格不能覆盖')
     words(r,'worst_moment','evidence','against')
-    need(r['worst_moment'].strip() not in (d.get('stop_if'),d.get('distinction'),d.get('risk')),
+    forecast = (selection or {}).get('visible_test',d.get('stop_if'))
+    loss = (selection or {}).get('loss_without_product',d.get('distinction',''))
+    need(r['worst_moment'].strip() not in (forecast,loss,d.get('risk')),
          '最不利时刻需要观察，不能抄拍前预测')
     if light:words(r,'light_review','worst_moment')
     change={'physical':{'contact','behavior','material'},'optical':{'optics','material','behavior'},
@@ -224,7 +245,7 @@ def judge(r,d,signal,light=False):
     words(r,'against','evidence','from_state','to_state')
     if signal!='inspect':
         words(r,'plane_review','evidence')
-    need(r['against'].strip()!=d['risk'].strip() and r['evidence'].strip()!=d['distinction'].strip(),
+    need(r['against'].strip()!=d['risk'].strip() and r['evidence'].strip()!=loss.strip(),
          '要写试片中实际看到的反证与结果，不能复制拍前预想')
 
 def open_watch(root,cfg,movie,folder):
@@ -317,7 +338,10 @@ def finish(a):
     movement=local(folder,'motion-read.json');flag=read(movement)
     need(flag.get('status') in ('inspect','check-plane','manual','uncertain'),'须重做动作检查')
     need(flag.get('movie_sha256')==movie_sha and flag.get('plan_sha256')==q['plan_sha256'],'动作取样与送审视频不同')
-    audience(x,tgt,out_t,flag)
+    if story.active(root):
+        story.confirm_cut(root,movie_sha,src)
+        story.conform(x,tgt,out_t,flag)
+    else:audience(x,tgt,out_t,flag)
     compares=shot_diffs(root,work,src,t,out_t)
     if take['basis'] not in ('sound','requested-stills'):
         need(len({proxy(src,k) for k in out_t})>=2,'画面三帧完全相同。复查最终动作和帧号')
