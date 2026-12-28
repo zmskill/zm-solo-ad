@@ -41,7 +41,13 @@ python3 -B "$G" prepare "$P"
 
 ## 试拍通过才继续
 
-1. `produce.py trial` 检查连续试片并输出 `work/first-look/` 下按试片内容区分的空表。先做[无提示试映](review.md)，再填 `who`（independent、user、self）、`first` 自发复述、`urge` 想做什么、`evidence` 可见证据、`frame` 对应的项目帧号、`problem` 最可能劝退之处。`result` 是 pending、revise 或 keep。反馈说不动心、没看懂、负面解读成立时记 revise，运行 `python3 -B "$D" decline "$P"` 单独留存退回记录，实际修片再测。相同视频沿用首看记录，不把反复复看算新的第一次。
-2. 高风险用已获准的独立首看或请用户本人看小样。无法独立时不虚构评审，说明限制。确需仅自审交预览时，明确是 preview，补 `unavailable`。无许可不把正式交付悄悄改成预览。只有低风险能以自审完成通常交付。
+先按[小样审片](run.md#小样审片)确定身份、次序和取舍。这里查字段。
+
+1. `work/first-look` 里 `first`、`urge` 留下[无提示试映](review.md)的原话。`first_item`、`next_beat` 记录品类判断和后续期待。有意隐藏产品时用揭晓后的第一次判断。补问时分清看到的与猜的，另起一行附在 first。
+   - `viewer` 是 self、user、ai-短代号 或 human-短代号。同一看者沿用代号。`exposure` 如实填 fresh 或 informed。换新对话也先确认看片前是否已知本片信息，别用含产品名的目录。已知简报、参与制作、听过解释或见过前稿都属后者。`coverage` 用 playback 原速实看、sequence 完整连续画格及整段声音或 excerpt 节选。静音按画面。抽帧不冒充播放。时机、节奏有疑问时回到原速。
+   - 据真实反应记 `recognition` 为 match、wrong 或 unknown。`effect` 用 linked（原话直接指向委托目标）、elsewhere（只喜欢配角、无感或作用错位）、avoid（反感）、unknown（证据不明）。想买的任务与记品牌、学用法的任务各按原约定。没有原话支持时不能选 linked。即使明确说不喜欢也如实记。执行 `produce.py observe` 封存，错认、无感和反感直接退。只听到一句严重反对时可以直接用下方 flag。
+2. `work/ruling` 由导演填写。`frame` 为主作用内的项目帧，`evidence` 写实际动作及[与原物对看](calibrate.md#何时看影片)的得失，`problem` 写最有力的相反解释。用原片核实最初押的风险。赞美另一处不能打消它，实测失效也不用硬改。`result` 取 keep、revise（实质偏离）、repair（只修技术，同案已确认的有效首看可沿用，约定独立复核仍须遵守）或 pending。运行 `produce.py check`。`answers` 来自 `work/story` 的全部未结意见。declined 只留首次退回，旧版那里有时把制作写成创意，按原记录 craft 或 story 核对。`change` 写改动如何回答它，换案时说明旧点何处不再适用。`proof` 对创意用本次无提示原话里真正回答旧问的原句，技术问题用可复核事实。逐条听懂才留。同一稿不换人重签。
+   - 原话的来源与可否沿用以 trial 的本轮提示为准。
+   - 实帧、终片或交付后新发现实质偏离，用 `python3 -B "$G" flag "$P" --from director --reason "$原问题"`。本人原话用 user，独立意见用 independent，终片另加 `--round "$轮次"`，重剪加 `--edit "$剪辑目录"`。已写 revise 时，原问题沿用 countercheck 原话。旧轮意见跨重剪保留，回原委托修改。
 3. 有原素材时先开 trial 给出的 source-pairs 对看页，逐一比对原片与小样，复查实际原速声画。填 `added` 原片与成片实际差别、`continuity` 声画联系和容易错认处、`originality` 为 change 新表演、edit 新剪辑含义、sound 新声音含义或 adaptation 仅改编。声音贡献须有可听样片。申报新剪辑关系时让三处取样跨过真正的剪辑点或合成层。分行登记、变帧率、调速或倒放同一段连续素材仍按同一镜头看。三个位置与原片一致，不能当作新增表演。细微变化补 local_difference，指向真实变化的位置。明确改编按原委托处理。比较时 `other` 填另一种实际拍法 method、work 下小样 file、同一问题的观察差别 difference、winner。比较同一段、相同比例与声画条件；几处画面极相似，补 local_difference 定位细微差异。只在当前试片实际胜出时写 pilot。另一条赢了就换成主方案，核授权再试，不改名冒充。
 4. 获准整片、试拍通过后按[实帧检查](keyframes.md)和[试拍与交片](take.md)继续。高风险最终 watch 还要以 `kept` 和 `contribution` 核对完整成片是否保持创意和新贡献，改编或预览在 `limitation` 写明限制。程序只约束本流程的留样、正式渲染和交付记录，外部导出无从拦截。
