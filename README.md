@@ -6,7 +6,7 @@
 
 **没有广告团队，也能给自己的产品拍广告。发一两张商品照片，从找卖点、想创意到制作成片，全交给 AI**
 
-`zm-solo-ad` · [v1.1.0](VERSION) · [安装](#安装) · [第一条广告](#第一条广告) · [五支案例](#看看它怎么想创意) · [条款](LICENSE.md)
+`zm-solo-ad` · [v1.2.0](VERSION) · [安装](#安装) · [第一条广告](#第一条广告) · [五支案例](#看看它怎么想创意) · [条款](LICENSE.md)
 
 </div>
 
@@ -25,6 +25,8 @@
 
 在电脑上打开 **Codex 或 Claude**，发一两张商品照片，告诉它哪些地方不能改。它会先想几个不同的点子，挑出最值得拍的一个。开拍后先试最难的动作，再完成画面、音乐、音效和剪辑。你可以先听点子，也可以直接收一条有声音的 MP4。
 
+**[v1.2.0 更新](https://github.com/zmskill/zm-solo-ad/releases/tag/v1.2.0)**　挑创意时，先看商品替顾客做到了什么。写片尾时，先试试只留下品牌和品名。现在也可以把拍好的片子发来，单独改一句广告语。
+
 ## 安装
 
 **把下面这段话发给电脑上的 AI 助手（Agent），Codex 或 Claude 都可以。** 想让它直接在你的电脑上安装和出片，请用能读写本地文件、运行命令的 Codex 或 Claude Code。
@@ -35,8 +37,8 @@
 
 **手里已经有 ZIP？** 按你用的客户端选一种。
 
-- **Codex 或 Claude Code**　解压[完整仓库包](https://github.com/zmskill/zm-solo-ad/archive/refs/heads/main.zip)，把文件夹拖进对话，说「请从这个文件夹安装 zm-solo-ad，只检查环境，先别开拍」。安装后新开对话。
-- **Claude 网页或桌面端**　如果菜单里有「上传技能」，选择 [Claude 专用技能包](https://github.com/zmskill/zm-solo-ad/releases/download/v1.1.0/zm-solo-ad-claude-v1.1.0.zip)，保留 ZIP 格式。需要启用代码执行并有上传权限。上传会把技能和五支案例交给 Claude 处理。参阅 [Claude 技能使用说明](https://support.claude.com/en/articles/12512180-use-skills-in-claude)。
+- **Codex 或 Claude Code**　解压[完整仓库包](https://github.com/zmskill/zm-solo-ad/releases/download/v1.2.0/zm-solo-ad-v1.2.0.zip)，把文件夹拖进对话，说「请从这个文件夹安装 zm-solo-ad，只检查环境，先别开拍」。安装后新开对话。
+- **Claude 网页或桌面端**　如果菜单里有「上传技能」，选择 [Claude 专用技能包](https://github.com/zmskill/zm-solo-ad/releases/download/v1.2.0/zm-solo-ad-claude-v1.2.0.zip)，保留 ZIP 格式。需要启用代码执行并有上传权限。上传会把技能和五支案例交给 Claude 处理。参阅 [Claude 技能使用说明](https://support.claude.com/en/articles/12512180-use-skills-in-claude)。
 
 只想先听创意、看分镜，聊天就能开始。出片前让助手检查当前环境。Claude 聊天里的代码执行环境和你电脑上安装的 Blender 可能彼此隔离。
 
@@ -102,6 +104,8 @@ Windows 可从 `%USERPROFILE%` 打开个人目录，再进入对应子目录。
 | 1　直接收片 | 你来挑最好的点子，给我一条带声音的成片。 |
 | 2　先听点子，第一次推荐 | 先让我听懂这个创意，喜欢我就说开拍。 |
 | 3　一起当导演 | 创意、分镜、关键画面和动态小样，每一步都先给我看。 |
+
+只想改文案，也可以说「帮我看看这支广告最后一句有没有必要。只给一个建议，先别改视频。」
 
 你可以随时说「开头我就想划走」「挺好玩，可我不想买」或「就保留第 4 秒那一下」。想改现有广告，直接发原片和感受就够了。
 

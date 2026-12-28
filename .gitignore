@@ -37,6 +37,7 @@
 !/skills/zm-solo-ad/references/case-050.md
 !/skills/zm-solo-ad/references/case-interpretation.md
 !/skills/zm-solo-ad/references/cooperation.md
+!/skills/zm-solo-ad/references/copy.md
 !/skills/zm-solo-ad/references/craft.md
 !/skills/zm-solo-ad/references/direction.md
 !/skills/zm-solo-ad/references/director-check.md
@@ -61,5 +62,6 @@
 !/skills/zm-solo-ad/scripts/shot_tools.py
 !/skills/zm-solo-ad/scripts/soundstage.py
 !/skills/zm-solo-ad/scripts/stills.html
+!/skills/zm-solo-ad/scripts/story.py
 !/skills/zm-solo-ad/scripts/studio.py
 !/skills/zm-solo-ad/scripts/take.py
