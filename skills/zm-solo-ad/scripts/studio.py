@@ -659,14 +659,97 @@ def compare_prints(a):
     print(json.dumps({'frames':[start,end],'fps':q['fps'],'crop_xywh':[x,y,w,h],'preview_wh':[u,v],'sources':sources,'pairs':pairs,
                      'scope':'画面只比较所选区间的 RGB 缩图，声音是全片首轨的统一双声道样本。相邻帧差异会受剪辑、闪光等影响，复看原片判断动作。'},ensure_ascii=False,indent=2))
 
+EXAMPLES=('five-more','perfume','snow','sauce','cookie')
+
+BOARD='''<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>双片试映</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151717;color:#f3efe7;font:16px/1.55 system-ui,sans-serif;text-align:center}main{width:min(94vw,760px);margin:auto;padding:2.4vh 0}
+header{display:flex;align-items:center;gap:.5em;justify-content:space-between;padding:0 .25rem}
+nav{display:flex;flex-wrap:wrap;gap:.25rem;justify-content:center}
+button{color:#d1d2ce;font:inherit;border:1px solid #555b5b;background:none;border-radius:.42rem;padding:.47em .82em;cursor:pointer;min-height:44px}
+button:hover:not([aria-pressed=true]){border-color:#f9f7f4}
+button:focus-visible{outline:2px solid #ebc485;outline-offset:2px}
+[aria-pressed=true]{color:#161918;background:#f3efe7;border-color:#f3efe7}
+#tracks button{min-width:3rem;font-weight:700}#mode{font-size:.875rem}#mode button{border-color:transparent}
+#mode [aria-pressed=true]{background:#363d3d;color:#ffdfaa;border-color:transparent}
+section{position:relative;margin:1rem 0;background:#090a0a;height:min(69vh,1020px);border-radius:.48rem;overflow:hidden;display:grid;align-items:center;justify-items:center}
+video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}audio{width:min(90%,400px);display:block;margin:2rem auto 0}
+#ear{width:100%;padding:0 1rem}#ear b{font-size:1.3rem;font-weight:500}#ear p{color:#b7b8b7;margin:.75rem auto 0}
+h1{font-size:1.05rem;font-weight:500;letter-spacing:.06em;margin:.2rem auto}
+p{color:#bbbebc;font-size:.94rem;margin:.25rem auto}a{color:inherit}[hidden]{display:none!important}
+@media(max-width:390px){header{justify-content:center;gap:.4em}button{padding:.44em .57em}#tracks button{min-width:2.55rem}}
+@media(max-width:335px){header{flex-wrap:wrap}section{height:57vh}}
+@media(max-height:570px){section{height:58vh;margin:.45rem auto}}
+</style>
+<main>
+<header>
+<nav aria-label="选择影片" id="tracks"><button aria-pressed="true">A</button><button aria-pressed="false">B</button></nav>
+<nav aria-label="播放方式" id="mode" __DISABLED__><button aria-pressed="true">声画</button><button aria-pressed="false">只听</button><button aria-pressed="false">静音</button></nav>
+</header>
+<section>
+<video src="A.mp4" playsinline controls preload="none" aria-label="影片"></video>
+<div id="ear" hidden><b>先听，画面暂时藏起来。</b><p>哪一声最清楚？像什么？</p><audio controls preload="none" aria-label="声轨"></audio></div>
+</section>
+<h1 id="ask">先各看一遍，再说你想留下哪支。</h1>
+<p id="detail" aria-live="polite">两支都留或都不留也可以。哪一刻改变了你的想法？</p>
+<noscript><a href="A.mp4">播放 A</a>　<a href="B.mp4">播放 B</a></noscript>
+</main>
+<script>
+const find=s=>document.querySelector(s),v=find('video'),a=find('audio'),ear=find('#ear'),ask=find('#ask'),detail=find('#detail')
+const visualOnly=find('#mode').hidden
+let take='A', mode=visualOnly?2:0
+function promptFor(){
+ ask.textContent=['先各看一遍，再说你想留下哪支。','哪段声音让你愿意听完？','哪一下最想接着看？'][mode]
+ detail.textContent=visualOnly?'其中一支没有声轨。两支均为静音副本。':['两支都留或都不留也可以。哪一刻改变了你的想法？','先记下自己的感觉，再打开画面对照。','重新打开声音时，留意它多给了你什么。'][mode]
+}
+function replay(){
+ const hear=mode===1,player=hear?a:v,other=hear?v:a
+ v.pause()
+ a.pause()
+ other.removeAttribute('src')
+ other.load()
+ v.hidden=hear
+ ear.hidden=!hear
+ v.muted=mode===2
+ player.src=take+'.mp4'
+ promptFor()
+ player.play().catch(err=>{if(err.name!=='AbortError')detail.textContent='请点播放器内的播放键。若仍无法播放，可用本机播放器打开同目录副本。'})
+}
+function wire(id,handler){
+ const buttons=find(id).querySelectorAll('button')
+ buttons.forEach((b,i)=>b.onclick=()=>{
+  buttons.forEach(el=>el.setAttribute('aria-pressed',String(el===b)))
+  handler(i)
+  replay()
+ })
+}
+wire('#tracks',i=>{take=i?'B':'A'})
+wire('#mode',i=>{mode=i})
+if(visualOnly){v.muted=true;promptFor()}
+</script></html>'''
+
 def screening(a):
     """Local, spoiler-free workprint. Paths stay in this project and frames are counted after decoding."""
     from fractions import Fraction
     import secrets
     import math
     root=a.root.expanduser().resolve(strict=True)
-    data = [inside(root,a.movie)] + ([inside(root,a.alternate)] if a.alternate else [])
+    bench=getattr(a,'cmd','')=='bench'
+    ref_id=getattr(a,'example',None)
+    data=[inside(root,a.movie)]
+    if ref_id:
+        assets=Path(__file__).resolve().parent.parent/'assets'
+        need(bench and not assets.is_symlink() and ref_id in EXAMPLES, '只读本包观摩片')
+        data.append(inside(assets,ref_id+'.mp4'))
+    elif a.alternate:
+        data.append(inside(root,a.alternate))
     target=inside(root,a.folder)
+    if bench:
+        work=inside(root,'work')
+        need(work==root/'work' and target!=work and target.is_relative_to(work), '对看副本只能放在本机工程 work 子目录里')
     need(not target.exists(), '试映目录已存在。请更换名称，保留旧版本')
     need(160<=a.width<=1920 and a.width%2==0,'宽度需为 160 至 1920 的偶数')
     need(len(set(data))==len(data),'两个版本不能指向同一个文件')
@@ -724,6 +807,9 @@ def screening(a):
     versions=[(f,probe(f)) for f in data]
     q=versions[0][1];fps=Fraction(q['fps'])
     for f,info in versions:
+        if bench:
+            need(info['n']>0 and 0.4<=info['w']/info['h']<=2.5,'对看用标准画幅，其他比例直接复查原片')
+            continue
         need(0<a.before<info['n'],'截断帧应在片内。传第一个不让观众看到的帧号')
         if card_at is not None:
             need(a.before<card_at<info['n'],'--card-at 应晚于 --before 且在每个版本片内，填解释开始的第一帧')
@@ -738,7 +824,8 @@ def screening(a):
         return float(x['input_i']),float(x['input_tp'])
     # A constant gain for each complete clip. The excerpt inherits it so dynamics stay meaningful.
     gains={p:0. for p,_ in versions};levels={}
-    if len(data)>1 and q['audio']:
+    use_audio=all(info['audio'] for p,info in versions)
+    if len(data)>1 and use_audio:
         levels={p:level(p,info) for p,info in versions}
         need(all(math.isfinite(i) and math.isfinite(tp) for i,tp in levels.values()), '无法比较静音或太短的声音')
         target_i=min([-16.]+[i-tp-2. for i,tp in levels.values()])
@@ -751,11 +838,16 @@ def screening(a):
         folder=Path(tmp)/'print'
         folder.mkdir()
         for (p,info),name in zip(versions,'AB'):
-            d=folder/name;d.mkdir()
-            result[name]={'input':str(p.relative_to(root)), 'sha256':digest(p),'gain_db':round(gains[p],5),
+            d=folder/('view' if bench else name);d.mkdir(exist_ok=bench)
+            fps=Fraction(info['fps'])
+            which='example/'+p.name if ref_id and p==data[1] else str(p.relative_to(root))
+            result[name]={'input':which, 'sha256':digest(p),'gain_db':round(gains[p],5),
                           'before':a.before,'input_lufs':levels[p][0] if p in levels else None,**info}
-            cuts=[('01',a.before,False),('02',info['n'],False)]
-            if info['audio']:
+            if bench:
+                cuts=[(name,info['n'],not use_audio)]
+            else:
+                cuts=[('01',a.before,False),('02',info['n'],False)]
+            if not bench and info['audio']:
                 cuts.append(('03',info['n'],True))
             if card_at is not None:
                 result[name]['card_at']=card_at
@@ -786,9 +878,26 @@ def screening(a):
                 ck=probe(out,copy=True)
                 need(ck['n']==n and ck['audio']==(info['audio'] and not silent) and ck['w']==a.width
                      and abs(Fraction(ck['fps'])-fps)<.001, '试映副本复核失败')
+            if bench:
+                result[name]['proxy_sha256']=digest(out)
+                result[name]['both_audible_tracks_selected']=use_audio
+                if use_audio:
+                    after,tp=level(out,ck)
+                    need(math.isfinite(after) and math.isfinite(tp) and tp<0,'对看副本听感存疑，保留原片直接对听')
+                    result[name]['output_lufs']=after
+                    result[name]['output_true_peak']=tp
+        if bench:
+            if use_audio:
+                need(abs(result['A']['output_lufs']-result['B']['output_lufs'])<=1,
+                     '等响复查偏差较大，请直接听原片，不用这组副本')
+            (folder/'view'/'index.html').write_text(BOARD.replace('__DISABLED__','' if use_audio else 'hidden'),encoding='utf8')
         write(folder/'key.json',result)
         need(not target.exists(),'试映目录已被创建')
         folder.rename(target)
+    if bench:
+        print('仅供内部对看，副本保留各自帧率。'+('两条都做了等响复查。可在首页先选「只听」，切换 A、B，记下声音像什么再看画面。' if use_audio else '含无声片，两条副本均静音，请另听有声原版。'))
+        print('看',target/'view','。先各自看，后揭晓。原文件对照表只留给导演。')
+        return
     print('副本已解码。预测看 01，自然首看直接看 02。对照表留给导演。')
     if q['audio']:print('03 是完整静音副本。')
     if card_at is not None:
@@ -1067,6 +1176,15 @@ def main():
     p.add_argument('--frames',nargs=2,type=int,required=True,metavar=('START','END'),help='逐帧比较的区间，从 0 开始，止帧不含')
     p.add_argument('--box',type=int,nargs=4,metavar=('X','Y','W','H'),help='可选，只看主体局部，左上角坐标、宽和高')
     p.add_argument('--steps',action='store_true',help='逐片比较前后两帧的缩图。只查一份也可，变化大不一定是穿帮')
+    p=sub.add_parser('bench',help='导演对看两部独立作品，保留原帧率、匿名、等响。仅供本地复看')
+    p.add_argument('root',type=Path)
+    p.add_argument('movie',type=Path)
+    p.add_argument('folder',type=Path)
+    g=p.add_mutually_exclusive_group(required=True)
+    g.add_argument('--case',dest='example',choices=EXAMPLES,help='随包观摩片')
+    g.add_argument('--against',dest='alternate',type=Path,help='本工程内获准对看的片子')
+    p.add_argument('--width',type=int,default=360)
+    p.set_defaults(before=None)
     p=sub.add_parser('screen',help='给首次观看者做截断、全片和静音副本')
     p.add_argument('root',type=Path)
     p.add_argument('movie',type=Path)
@@ -1126,7 +1244,7 @@ def main():
     if a.cmd=='audition':return audition(a)
     if a.cmd=='continuity':return trace_coverage(a)
     if a.cmd=='compare':return compare_prints(a)
-    if a.cmd=='screen':return screening(a)
+    if a.cmd in ('screen','bench'):return screening(a)
     if a.cmd=='action':return inspect_action(a)
     a.root=a.root.expanduser().resolve(strict=True)
     cfg=plan(a.root)

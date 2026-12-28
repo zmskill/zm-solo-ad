@@ -22,8 +22,9 @@ from take import local, words
 from director import key
 
 BRIEF = 'input/commission.json'
-LABEL = 'solo-ad-1.1'
-DECISION = 'source/selection.json'
+import story
+LABEL = story.LABEL
+DECISION = story.PLAN
 
 
 def friendly(text):
@@ -90,17 +91,19 @@ def start(a):
     root = a.root.expanduser().resolve(strict=True)
     write(inside(root, BRIEF), dict(version=LABEL, independent=a.independent,
                                    product=a.product, sound=sound))
-    write(inside(root, DECISION), dict(customer='', candidate='', challenger='',
+    form = take.selection_form()
+    inside(root, take.FORM).write_text(json.dumps(form, ensure_ascii=False, indent=2)+'\n',encoding='utf8')
+    write(inside(root, DECISION), dict(goal='', customer='', candidate='', challenger='',
            choice='', loss_without_product='', visible_test=''))
     print('准备中。', '获准旁白，交片时核原声。' if sound['narration'] else '默认无旁白，保留音乐与动作声。',
-          '先完成创意对比与拍法选择，试拍前用 prepare。')
+          '按原委托确定创意、拍法，试拍前用 prepare。选案时原样交出承诺的结果，顾客愿意接吗？把最可能改判的一处写进 visible_test。')
 
 
 def commission(root):
     f = inside(root, BRIEF)
     need(f.is_file(), '无新版开拍记录。旧片可做技术诊断。重做请用 produce.py start 新建工程，不补签旧片')
     b = read(f)
-    need(b.get('version') == LABEL and type(b.get('independent')) is bool, '委托记录不可用')
+    need(b.get('version') == LABEL and type(b.get('independent')) is bool, '旧案用原版只读核验。新制作从本版 start 开始，不补签旧案')
     m = b['sound']
     need(m == mode(m.get('request'), m.get('source')), '旁白委托不一致')
     return b
@@ -117,12 +120,12 @@ def pre(root, full=False, allow_frames=False):
             if field in image:
                 need(digest(local(root, image[field])) == image[h], '商品参考已变，先核对原件')
     d = read(local(root, take.FORM))
+    need(d.get('selection')==DECISION, '沿用本次 start 的制作表，目标只在选案中写一次')
     take.idea(d)
     at = take.timing(d, cfg)
     stress = take.stress_frame(d, cfg)
     sel = read(local(root, DECISION))
-    words(sel, 'customer', 'candidate', 'challenger', 'choice', 'loss_without_product', 'visible_test')
-    need(sel['loss_without_product'].strip() != d['stop_if'].strip(), '分别记录去掉卖点的损失与本片淘汰条件')
+    words(sel, 'goal', 'customer', 'candidate', 'challenger', 'choice', 'loss_without_product', 'visible_test')
     doc, row = director.check(root, d=d, full=full, frames_ok=allow_frames)
     need(not (cfg.get('silent') and b['sound']['narration']), '静音片不能配旁白')
     if row['scope'] == 'frames':
@@ -144,6 +147,8 @@ def pre(root, full=False, allow_frames=False):
 
 def prepared(root, full=False):
     cfg, d, doc, row, ctx, stamp = pre(root, full)
+    log = story.plan_record(root)
+    ctx['original'] = key(log[0])
     need(stamp.is_file() and read(stamp) == ctx,
          '试拍前的选择、帧表或文件已变。保留原样，改用新小样路径重新 prepare')
     return cfg, d, doc, row, ctx
@@ -156,37 +161,39 @@ def prepare(root):
         return
     if not stamp.exists():
         need(not inside(root, ctx['pilot']).exists(), '已有小样，不能事后补签。先确定新版拍法和新样片路径')
+        log = story.plan_record(root, create=True)
+        story.outstanding(root,log)
+        story.remind(log)
+        ctx['original'] = key(log[0])
         write(stamp, ctx)
     prepared(root)
+    print('这版拿什么做判断？',read(inside(root, DECISION))['visible_test'])
     print('可试拍', ctx['pilot'], '·', doc['method'], '·', row['scope'], '· 未放行整片。')
 
 
-def pilot(root, capture=False):
+def pilot(root, action=None):
     cfg, d, doc, row, ctx = prepared(root)
-    if capture:
+    if action == 'trial':
         take.trial(root, d, cfg)
-        print('待首看。未看到的内容留空，记录反向感受，执行 check。')
+        print(story.audience(root,story.plan_record(root),read(inside(root,story.PLAN)))[1])
+        print('首看者只看匿名片，留原话。导演读意见前先独立听看。与同款最动人的实物、原声或实拍对看。')
+        print('最诱人的一秒过后，什么留下了？第一处变差在哪？',read(inside(root, DECISION))['visible_test'])
+        print('先独立决定，再 observe 对照。取舍见 references/run.md 的「小样审片」，需要时用 studio.py bench 只听。')
         return
     core = take.inspect_trial(root, cfg)
     where, stamp = take.trial_file(root, core, cfg)
-    need(where.is_file() and read(where).get('inputs') == stamp, '对当前试片运行 trial，不能沿用旧工程的审片记录')
-    response = read(local(root, 'work/first-look/'+core['pilot']+'.json'))
-    refusal = response.get('recognition') == 'wrong' or response.get('appeal') in ('avoid', 'indifferent')
-    if refusal and response.get('result') != 'revise':
-        director.rejection(root, core['pilot'], dict(response, result='revise', recorded_result=response.get('result')))
-    if response.get('result') == 'revise':
-        words(response, 'first', 'problem')
-        director.rejection(root, core['pilot'], response)
-    director.rejection(root, core['pilot'])
+    need(where.is_file() and read(where).get('inputs') == stamp, '先对当前试片运行 trial，不能沿用旧记录')
+    if action == 'observe':
+        return story.observe(root, core)
     if row['scope']=='pilot':
+        # A pilot-only brief still permits a return. It never permits a release.
+        if action=='check':
+            ruling=inside(root,'work/ruling/'+core['pilot']+'.json')
+            if ruling.is_file() and read(ruling).get('result') in ('revise','repair'):
+                story.ruling(root,core,deciding=True)
         print('SAMPLE_ONLY · 可给用户看本轮约定的小样。授权整片后还须核首看与实帧。')
         return core, None
-    screening = director.pilot_review(root, core, cfg)
-    words(response,'first_item','next_beat','evidence')
-    need(response.get('recognition') == 'match', '认错商品或仍有歧义，先改商品出场时的识别证据，不能只靠尾标解释')
-    need(response.get('appeal') == 'want', '只想看特效、喜欢配角或没有想试的感受，先改关键段')
-    if commission(root)['independent']:
-        need(screening['observer'] in ('independent', 'user'), '本次约定独立首看，不能由制作者代签')
+    screening = director.pilot_review(root, core, cfg, commit=(action=='check'))
     return core, screening
 
 
@@ -216,6 +223,90 @@ def paths(root, edit, r):
     return out, inside(out, 'work/review/' + friendly(r))
 
 
+def compare_keys(root, a, src, state):
+    """Only flag local changes in matching renders. A new view needs its own eyes."""
+    keys = review_keys.workdir(root, a.keys)
+    approved = read(local(keys, 'evidence.json'))['inputs']
+    sig = approved['renderer']
+    if not sig:
+        return None
+    seq = review_keys.workdir(root, a.frames)
+    # A running sequence has no edit list or final media yet.
+    partial = src is None
+    side = None if partial else src.with_suffix('.recut.json' if a.edit else '.cuts.json')
+    rows, sources = {}, []
+    if not partial and (side.exists() or a.edit):
+        doc = read(inside(root, side.relative_to(root)))
+        need(doc['movie_sha256'] == digest(src), '选帧表与本片不一致')
+        sources = doc.get('pickups', doc).get('sources', [])
+        for r in doc['selected']:
+            rows.setdefault(r.get('original', r['frame']), r)
+    out = dict(compared=0, other_view=[], inspect=[])
+    w, h = max(1, sig['width']//8), max(1, sig['height']//8)
+    for i in approved['keys']:
+        if a.edit and i not in rows:
+            continue
+        row = rows[i] if not partial and side.exists() else {'frame': i}
+        name = f'{i:04d}.png'
+        if sources:
+            shot = sources[row['source']]
+            if shot['render'].get('review') != state['ticket'] or not all(
+                    shot['render'].get(k) == v for k, v in sig.items()):
+                out['other_view'].append(row['frame'])
+                continue
+            seq = review_keys.workdir(root, shot['frames'])
+        if partial and not inside(seq, name).exists():
+            continue
+        f, g = local(keys, name), local(seq, name)
+        if partial:
+            need(digest(f) == state['stills'][name], '已审的画面发生变化 '+name)
+        if 'sha256' in row:
+            need(digest(g) == row['sha256'], '选帧后原图有变动 '+name)
+        args = ['ffmpeg', '-v', 'error', '-nostdin', '-filter_complex_threads', 1]
+        for img in (f, g):
+            args += ['-threads', 1, '-protocol_whitelist', 'file', '-f', 'png_pipe', '-i', img]
+        filt = f'[0:v]format=gbrp[a];[1:v]format=gbrp[b];[a][b]blend=all_mode=difference,scale={w}:{h}:flags=area,format=rgb24'
+        raw = studio.call(args + ['-filter_complex', filt, '-frames:v', 1, '-f', 'rawvideo', 'pipe:1'])
+        need(len(raw) == w*h*3, '请手动复看 '+name)
+        out['compared'] += 1
+        peak = max(raw)
+        if peak > 30:  # local 8px patch, display hint only
+            y, x = divmod(raw.index(peak)//3, w)
+            changed = sum(max(raw[j:j+3])>30 for j in range(0,len(raw),3))
+            out['inspect'].append(dict(frame=row['frame'], original=i, peak=peak, blocks=changed,
+                                       percent=round(100*changed/(w*h),4),
+                                       xy=[round((x+.5)*sig['width']/w), round((y+.5)*sig['height']/h)]))
+    out['inspect'].sort(key=lambda z:(-z['blocks'],-z['peak'],z['frame']))
+    if out['inspect']:
+        main = out['inspect'][0]
+        print('先看第',main['frame'],'帧及其前后。约',main['percent'],
+              '% 的缩图区块有差异。小处也可能是商标或薄边，逐项看。')
+    if not partial and (out['inspect'] or out['other_view']):
+        print('请连前后帧复看。局部差异与另机位见 submission.json 的 stills。', out)
+    return out
+
+
+def peek(root, a):
+    """Read only the available same-view pairs. No ticket or review is issued."""
+    keys = review_keys.workdir(root, a.keys)
+    seq = review_keys.workdir(root, a.frames)
+    need(keys!=seq, '给出独立的已审帧和正式帧目录')
+    files = [local(keys,n) for n in ('evidence.json','review.json')]
+    evidence = read(files[0])
+    sig = evidence['inputs']['renderer']
+    info = read(local(seq,'render.json'))
+    need(sig and info.get('purpose')=='production' and
+         info.get('review')==dict(evidence_sha256=digest(files[0]),review_sha256=digest(files[1])) and
+         all(info.get(k)==v for k,v in sig.items()), '仅对照相同设置和同批已审的正式帧')
+    cfg = plan(root)
+    need(sig['width']==cfg['width'] and sig['height']==cfg['height'] and
+         sig['plan_sha256']==digest(local(root,'plan.json')), '工单或尺寸与这批帧不符')
+    out = compare_keys(root,a,None,evidence)
+    out['scheduled'] = len(evidence['inputs']['keys'])
+    print('PEEK · 当前同机位抽查。缺帧、未选中间帧、另机位和终剪不在此列。不能代替送审。')
+    print(json.dumps(out,ensure_ascii=False))
+
+
 def review(root, a):
     state = readiness(root, a.keys, a.frames)
     out, folder = paths(root, a.edit, a.round)
@@ -240,12 +331,23 @@ def review(root, a):
     if a.edit:
         cmd += ['--edit', a.edit]
     subprocess.run([str(x) for x in cmd], check=True)
+    try:
+        stills = compare_keys(root, a, src, state)
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as ex:
+        stills = {'incomplete': str(ex)}
+        print('实帧对照未完成，请手动复看。', ex)
     evidence = {p: digest(local(folder, p)) for p in ('report.json','motion-read.json')}
     write(inside(folder, 'submission.json'),
           dict(state=state, movie=a.movie, digest=digest(src), keys=a.keys,
                frames=a.frames, edit=a.edit, master=a.master, audio_sha256=master,
-               voice=audio, evidence=evidence, round=a.round))
+               voice=audio, evidence=evidence, stills=stills, round=a.round))
+    watch = inside(folder,'watch.json')
+    fields = read(watch)
+    for name in ('first_impression','want_now','issue','reading'):
+        fields.pop(name,None)
+    watch.write_text(json.dumps(fields, ensure_ascii=False,indent=2)+'\n', encoding='utf8')
     write(inside(folder, 'listening.json'), dict(narration_heard=None, sound_evidence=''))
+    print('先独立听看全片，再看技术报告。和有相近难题的好广告同尺寸、相近音量对看。哪一秒开始不想看或不想要？允许都退。')
     print('REVIEW_ONLY · 仅供复看。实看同版 MP4，填写 watch.json 及 listening.json。', folder)
 
 
@@ -254,8 +356,7 @@ def gate(root, edit, r, verifying=False):
     out, folder = paths(root, edit, r)
     sub = local(folder, 'submission.json')
     x = read(sub)
-    need(x['edit'] == edit and x['round'] == r and x['state'] == readiness(root, x['keys'], x['frames']),
-         '当前送审与拍摄或复查记录不一致')
+    need(x['edit'] == edit and x['round'] == r, '请用实际送审轮次')
     movie = local(out, x['movie'])
     need(movie.is_relative_to(inside(root,'work')) and x['digest'] == digest(movie), '送审视频已变化，重新送审')
     for name in ('report.json', 'motion-read.json'):
@@ -265,11 +366,14 @@ def gate(root, edit, r, verifying=False):
     b = commission(root)
     if b['sound']['narration']:
         need(digest(local(root,x['voice']['file'])) == x['voice']['sha256'], '旁白发生变化，需要重新听审')
+    w = read(local(folder,'watch.json'))
+    if not verifying and w.get('verdict')=='revise':
+        story.flag(root, x['digest'], movie, story.reviewer(w), w.get('countercheck'))
+    need(x['state'] == readiness(root, x['keys'], x['frames']), '当前送审与拍摄或复查记录不一致')
     listening = local(folder, 'listening.json')
     sound = read(listening)
     need(sound.get('narration_heard') is b['sound']['narration'], '实听与旁白约定不符或未核。默认无旁白')
     words(sound, 'sound_evidence')
-    w = read(local(folder, 'watch.json'))
     if b['independent']:
         need(w.get('who') in ('user','independent'), '约定独立复看，不能自己代评')
     if verifying:
@@ -315,13 +419,14 @@ def release(root, a):
         return
     print('VERIFIED', receipt['intent'], receipt['method'], '审片来源', receipt['observer'],
           '旁白' if receipt['narration'] else '无旁白', dst/filename)
-    print('已核记录和文件。审美与听感来自实际审片，程序不能预测购买意愿或认证对话。')
+    proof = read(local(paths(root,a.edit,a.round)[1],'release.json'))['director']['screening']
+    print('创意原始反馈来源',proof['original_viewer'],proof['original_exposure'],proof['original_coverage'],'。已核同版与异议记录，不认证身份、审美或市场反应。')
 
 
 def main():
     parser = argparse.ArgumentParser(description='创建、试拍、复看或交付本地商品广告。仅 VERIFIED 表示可以交付。')
     actions = parser.add_subparsers(dest='cmd', required=True)
-    for name in ['start','prepare','trial','check','review','deliver','verify']:
+    for name in ['start','prepare','trial','observe','check','flag','peek','review','deliver','verify']:
         p = actions.add_parser(name)
         p.add_argument('root', type=Path)
         if name == 'start':
@@ -332,6 +437,14 @@ def main():
             p.add_argument('--independent', action='store_true', help='按约定要求小样及终片均有独立或用户复看')
             p.add_argument('--voice-request')
             p.add_argument('--voice-source')
+        if name=='flag':
+            p.add_argument('--from',dest='origin',choices=('director','user','independent'),required=True)
+            p.add_argument('--reason', required=True)
+            p.add_argument('--round', help='终片复看轮次。不填时对应当前小样')
+            p.add_argument('--edit')
+        if name in ('peek','review'):
+            p.add_argument('--keys', default='work/keys')
+            p.add_argument('--frames', default='work/full')
         if name in ('review','deliver','verify'):
             p.add_argument('--round', default='01')
             p.add_argument('--edit', help='保留主动作的重剪，须在原工程 work 内')
@@ -339,8 +452,6 @@ def main():
                 p.add_argument('movie')
                 p.add_argument('--master')
                 p.add_argument('--voice')
-                p.add_argument('--keys', default='work/keys')
-                p.add_argument('--frames', default='work/full')
             else:
                 p.add_argument('--name', required=True)
     a = parser.parse_args()
@@ -349,16 +460,33 @@ def main():
     root = a.root.expanduser().resolve(strict=True)
     if a.cmd == 'prepare':
         return prepare(root)
-    if a.cmd == 'trial':
-        return pilot(root, True)
+    if a.cmd == 'flag':
+        if a.round:
+            out,folder = paths(root,a.edit,a.round)
+            x=read(local(folder,'submission.json'))
+            movie=local(out,x['movie'])
+            need(x['digest']==digest(movie),'复看对象已经变化，请核实版本')
+            w=read(local(folder,'watch.json'))
+            if w.get('verdict')=='revise' and w.get('countercheck'):
+                need(a.origin==story.reviewer(w),'--from 请沿用原退回来源。自己复看用 director')
+                need(a.reason==w['countercheck'],'--reason 请沿用 watch.json 中 countercheck 的原话')
+        else:
+            _,d,*_ = prepared(root)
+            movie=local(root,d['pilot'])
+        return story.flag(root,digest(movie),movie,a.origin,a.reason)
+    if a.cmd in ('trial','observe'):
+        return pilot(root, a.cmd)
     if a.cmd == 'check':
-        _, screening = pilot(root)
+        _, screening = pilot(root,'check')
         if screening is None:
             return
         doc, row = director.check(root)
         print('小样已核。', '可进入实帧审核。' if row['scope']=='full' and doc['intent']!='preview'
               else '仅限已授权范围，未批准正式成片。')
         return
+    if a.cmd == 'peek':
+        a.edit = None
+        return peek(root,a)
     if a.cmd == 'review':
         return review(root,a)
     return release(root,a)

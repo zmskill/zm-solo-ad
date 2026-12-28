@@ -63,24 +63,32 @@ class Shape:
         return self.parts
 
 def interior(p,shape):
-    """Check containment when no boundaries cross. Multiple rays limit edge ambiguity."""
+    """Closed meshes. Sum triangle solid angles in double precision at the query point.
+
+    Avoid offsetting successive float32 BVH hits, which can round back onto the
+    same face. Even-odd fill keeps nested shells hollow regardless of orientation.
+    See Van Oosterom & Strackee (1983) and Jacobson, Kavan & Sorkine-Hornung (2013).
+    """
     if any(p[j]<shape.lo[j] or p[j]>shape.hi[j] for j in range(3)):return False
-    scale=max(shape.hi[j]-shape.lo[j] for j in range(3))
-    eps=max(scale*1e-7,1e-10)
-    near=shape.build().find_nearest(p)
-    if near[3] is None or near[3]<=eps:return True
-    votes=0
-    for d in ((1,.314,.571),(-.238,1,-.611),(.713,-.392,1)):
-        v=Vector(d).normalized()
-        start=p.copy()
-        for count in range(256):
-            hit=shape.tree.ray_cast(start,v)[0]
-            if hit is None:break
-            start=hit+v*eps
-            need((start-hit).length>0,'坐标精度不足，调整场景尺度再检查')
-        else:raise ValueError('射线未收敛，请简化碰撞代理')
-        votes+=count%2
-    return votes>=2
+    eps=max(max(shape.hi[j]-shape.lo[j] for j in range(3))*1e-7,1e-10)
+    near=shape.build().find_nearest(p)[3]
+    if near is None or near<=eps:return True
+    px,py,pz=p
+    unit=[]
+    for x,y,z in shape.v:
+        x-=px;y-=py;z-=pz
+        length=math.hypot(x,y,z)
+        if length<=eps:return True
+        unit.append((x/length,y/length,z/length))
+    def half_angle(i,j,k):
+        x,y,z=unit[i]; a,b,c=unit[j]; u,v,w=unit[k]
+        det=x*(b*w-c*v)+y*(c*u-a*w)+z*(a*v-b*u)
+        den=1+x*(a+u)+y*(b+v)+z*(c+w)+a*u+b*v+c*w
+        return math.atan2(det,den)
+    winding=math.fsum(half_angle(*tri) for tri in shape.tris)/math.tau
+    shells=round(winding)
+    need(abs(winding-shells)<1e-5, '内外判定不稳定，请检查闭合面与尺度 '+shape.name)
+    return bool(shells%2)
 
 def separated(a,b,intersections):
     # A separating supporting plane proves touching is harmless even on a tilted platform.

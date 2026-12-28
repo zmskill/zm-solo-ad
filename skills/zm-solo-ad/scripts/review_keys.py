@@ -118,7 +118,7 @@ def ready(root,folder,cfg,record,physical):
     if not (folder/'review.json').exists():
         fields=template(cfg)
         if 'take' in record:
-            fields['performance']=take.notes()
+            fields['performance']=take.notes('record' in record['take']['screening'])
             print('先看连续试片。按 references/take.md 核实最容易讨人厌的读法和实际改变。')
         write(folder/'review.json',fields)
     print('KEYS',record['keys'],'逐张检查实帧和前后动作，再填写',folder/'review.json')
@@ -169,7 +169,9 @@ def verify(root,loc,cfg,signature=None):
         need(note not in seen,'逐项记录具体观察，不能复制同一句')
         seen.add(note)
     if 'take' in evidence:
-        take.judge(notes.get('performance'),read(file(root,take.FORM)),evidence['take']['signal'],evidence['take'].get('light_review',False))
+        shot=read(file(root,take.FORM))
+        selection=read(file(root,take.story.PLAN)) if shot.get('selection')==take.story.PLAN else None
+        take.judge(notes.get('performance'),shot,evidence['take']['signal'],evidence['take'].get('light_review',False),selection)
     return {'evidence_sha256':digest(record),'review_sha256':digest(signed)}
 
 def main():
